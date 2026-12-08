@@ -80,11 +80,21 @@ target_include_directories(kalman_pos_node PUBLIC
 target_compile_features(kalman_pos_node PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
 target_link_libraries(kalman_pos_node PositionEstimation)
 
+# Offline replay of the filter, used by scripts/ekf_tuner.py --verify
+add_executable(ekf_replay src/ekf_replay.cpp)
+target_compile_features(ekf_replay PUBLIC cxx_std_17)
+target_link_libraries(ekf_replay CombinedVehicleModel)
+
 install(DIRECTORY 
   launch
   DESTINATION share/${PROJECT_NAME})
 install(TARGETS
   kalman_pos_node
+  ekf_replay
+  DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS
+  scripts/mcap_precheck.py
+  scripts/ekf_tuner.py
   DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

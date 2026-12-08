@@ -43,6 +43,11 @@ def generate_launch_description():
                 {"vehicle_param_l2":1.5385},
                 {"vehicle_param_swr":1.0},
                 {"autonomous_mode_topic": "myrio_state"},
+                # EKF Q/R diagonals (dynamic model, with / without GNSS position): tuned with scripts/ekf_tuner.py on the jkkds02 Nissan bags
+                {"ekf_q_dyn_gnss": [1.46269e-05, 1409.47, 0.137836, 0.00201952, 0.00201952]}, # beta, yaw_rate, yaw, x, y
+                {"ekf_r_dyn_gnss": [8.3596e-05, 1736.57, 158.875]}, # yaw_rate, yaw, lat_acc
+                {"ekf_q_dyn_no_gnss": [0.000463598, 54.1054, 0.000196998, 2.002, 1.906]}, # beta, yaw_rate, yaw, x, y
+                {"ekf_r_dyn_no_gnss": [0.0722076, 19.3149, 6.88465]}, # yaw_rate, yaw (model), lat_acc
             ]
 	),
         # Node(

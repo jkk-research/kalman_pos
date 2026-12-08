@@ -180,7 +180,7 @@ void dyn_wEKFwoExtPos_Estimate(sModelStates &pOutModelStates_s, matrix<double>& 
 
 	ly_v(0) = lMeasYawRate_d;
 	if (pUseYawAngle_b) {
-		ly_v(1) = lMeasYawAngle_d;
+		ly_v(1) = lYawAngle_d + atan2(sin(lMeasYawAngle_d - lYawAngle_d), cos(lMeasYawAngle_d - lYawAngle_d));  // GNSS yaw wrapped to +-pi around the prediction
 	} else {
 		//ly_v(1) = pPrevModelStates_s.iYawAngle_d + lMeasYawRate_d * pTs_d;
 		//double lTmpBeta_d = atan(tan(pMeasuredValues_s.iSteeringAngle_d) * (pVehicleParameters_s.iL2_d / (pVehicleParameters_s.iL2_d + pVehicleParameters_s.iL1_d)));

@@ -1,5 +1,6 @@
 #include "CombinedVehicleModel.h"
 #include "rclcpp/rclcpp.hpp"
+#include <cmath>
 #include <sstream>
 
 
@@ -707,6 +708,10 @@ void cCombinedVehicleModel::initEKFMatrices(void) {
     iRKin_wEKFwoExtPos_m(2, 1) = 0;
     iRKin_wEKFwoExtPos_m(2, 2) = 1.75;
 
+    for (const auto &lDiag : iEKFDiagonals_m) {
+        applyEKFMatrixDiagonal(lDiag.first, lDiag.second);
+    }
+
     setPrevEKFMatrices();
 }
 
@@ -1279,3 +1284,118 @@ void cCombinedVehicleModel::setRKin_wEKFwoExtPos(matrix<double> pR_m) {
     iRKin_wEKFwoExtPos_m(2, 2) = pR_m(2, 2);
 }
 
+// --------------------------------------------------------------------------
+// Q/R diagonals settable from outside (kalman_pos_node: ROS parameters ekf_<name>)
+// --------------------------------------------------------------------------
+namespace {
+
+struct sEKFMatrixParam {
+    const char *iName_s;
+    bool iIsR_b;
+    std::vector<size_t> iIdx_v;  // diagonal entries the parameter holds, in this order
+    const char *iEntries_s;
+};
+
+const std::vector<sEKFMatrixParam> &ekfMatrixParams(void) {
+    static const std::vector<sEKFMatrixParam> lParams_v = {
+        {"q_dyn_gnss",    false, {0, 1, 2, 3, 4}, "beta, yaw_rate, yaw, x, y"},
+        {"r_dyn_gnss",    true,  {0, 1, 2},       "yaw_rate, yaw, lat_acc (x, y: GNSS covariance)"},
+        {"q_dyn_no_gnss", false, {0, 1, 2, 3, 4}, "beta, yaw_rate, yaw, x, y"},
+        {"r_dyn_no_gnss", true,  {0, 1, 2},       "yaw_rate, yaw (model), lat_acc"},
+        {"q_kin_gnss",    false, {0, 1, 2, 3, 4}, "v_long, v_lat, x, y, yaw"},
+        {"r_kin_gnss",    true,  {0, 1, 4},       "v_long, v_lat, yaw_rate (x, y: GNSS covariance)"},
+        {"q_kin_no_gnss", false, {0, 1, 2, 3, 4}, "v_long, v_lat, x, y, yaw"},
+        {"r_kin_no_gnss", true,  {0, 1, 2},       "v_long, v_lat, yaw_rate"},
+    };
+    return lParams_v;
+}
+
+const sEKFMatrixParam *findEKFMatrixParam(const std::string &pName_s) {
+    for (const sEKFMatrixParam &lParam : ekfMatrixParams()) {
+        if (pName_s == lParam.iName_s) {
+            return &lParam;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+std::vector<std::string> cCombinedVehicleModel::ekfMatrixNames(void) {
+    std::vector<std::string> lNames_v;
+    for (const sEKFMatrixParam &lParam : ekfMatrixParams()) {
+        lNames_v.push_back(lParam.iName_s);
+    }
+    return lNames_v;
+}
+
+std::string cCombinedVehicleModel::ekfMatrixEntries(const std::string &pName_s) {
+    const sEKFMatrixParam *lParam = findEKFMatrixParam(pName_s);
+    return lParam ? lParam->iEntries_s : "";
+}
+
+bool cCombinedVehicleModel::checkEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v, std::string *pError_s) {
+    std::string lError_s;
+    const sEKFMatrixParam *lParam = findEKFMatrixParam(pName_s);
+    if (!lParam) {
+        lError_s = "unknown EKF matrix '" + pName_s + "'";
+    } else if (pDiag_v.size() != lParam->iIdx_v.size()) {
+        lError_s = pName_s + ": expected " + std::to_string(lParam->iIdx_v.size()) + " values (" +
+                   lParam->iEntries_s + "), got " + std::to_string(pDiag_v.size());
+    } else {
+        for (double lValue_d : pDiag_v) {
+            if (!std::isfinite(lValue_d) || lValue_d < 0 || (lParam->iIsR_b && lValue_d == 0)) {
+                lError_s = pName_s + ": values must be finite and " + (lParam->iIsR_b ? "positive" : "non-negative");
+                break;
+            }
+        }
+    }
+    if (!lError_s.empty() && pError_s) {
+        *pError_s = lError_s;
+    }
+    return lError_s.empty();
+}
+
+matrix<double> *cCombinedVehicleModel::ekfMatrix(const std::string &pName_s) {
+    if (pName_s == "q_dyn_gnss")    return &iQDyn_wEKFwExtPos1_m;
+    if (pName_s == "r_dyn_gnss")    return &iRDyn_wEKFwExtPos1_m;
+    if (pName_s == "q_dyn_no_gnss") return &iQDyn_wEKFwoExtPos_m;
+    if (pName_s == "r_dyn_no_gnss") return &iRDyn_wEKFwoExtPos_m;
+    if (pName_s == "q_kin_gnss")    return &iQKin_wEKFwExtPos1_m;
+    if (pName_s == "r_kin_gnss")    return &iRKin_wEKFwExtPos1_m;
+    if (pName_s == "q_kin_no_gnss") return &iQKin_wEKFwoExtPos_m;
+    if (pName_s == "r_kin_no_gnss") return &iRKin_wEKFwoExtPos_m;
+    return nullptr;
+}
+
+void cCombinedVehicleModel::applyEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v) {
+    const sEKFMatrixParam *lParam = findEKFMatrixParam(pName_s);
+    matrix<double> *lM = ekfMatrix(pName_s);
+    if (!lParam || !lM || pDiag_v.size() != lParam->iIdx_v.size()) {
+        return;
+    }
+    for (size_t i = 0; i < pDiag_v.size(); i++) {
+        (*lM)(lParam->iIdx_v[i], lParam->iIdx_v[i]) = pDiag_v[i];
+    }
+}
+
+bool cCombinedVehicleModel::setEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v, std::string *pError_s) {
+    if (!checkEKFMatrixDiagonal(pName_s, pDiag_v, pError_s)) {
+        return false;
+    }
+    iEKFDiagonals_m[pName_s] = pDiag_v;
+    applyEKFMatrixDiagonal(pName_s, pDiag_v);
+    return true;
+}
+
+std::vector<double> cCombinedVehicleModel::getEKFMatrixDiagonal(const std::string &pName_s) {
+    std::vector<double> lDiag_v;
+    const sEKFMatrixParam *lParam = findEKFMatrixParam(pName_s);
+    matrix<double> *lM = ekfMatrix(pName_s);
+    if (lParam && lM) {
+        for (size_t lIdx : lParam->iIdx_v) {
+            lDiag_v.push_back((*lM)(lIdx, lIdx));
+        }
+    }
+    return lDiag_v;
+}

@@ -20,6 +20,7 @@
 #include "tf2_ros/buffer.h"
 
 #include <sstream>
+#include <stdexcept>
 #include <time.h>
 #include <sys/time.h>
 
@@ -88,6 +89,16 @@ class KalmanPosNode : public rclcpp::Node
             this->declare_parameter<double>("vehicle_param_l2", 0.676);
             this->declare_parameter<double>("vehicle_param_swr", 1); 
             this->declare_parameter<std::string>("autonomous_mode_topic", "myrio_state");
+            // EKF Q/R diagonals (per vehicle); default: the values built into cCombinedVehicleModel::initEKFMatrices()
+            {
+                cCombinedVehicleModel lDefaultModel_cl;
+                for (const std::string &lName_s : cCombinedVehicleModel::ekfMatrixNames()) {
+                    rcl_interfaces::msg::ParameterDescriptor lDescriptor;
+                    lDescriptor.description = "Diagonal of the EKF matrix " + lName_s + ": " + cCombinedVehicleModel::ekfMatrixEntries(lName_s);
+                    lDescriptor.dynamic_typing = true;  // integer lists are accepted too
+                    this->declare_parameter("ekf_" + lName_s, rclcpp::ParameterValue(lDefaultModel_cl.getEKFMatrixDiagonal(lName_s)), lDescriptor);
+                }
+            }
 
             RCLCPP_INFO_ONCE(this->get_logger(), "Get Parameters");
             this->get_parameter("gnss_pose_topic", iROSParamGNSSPoseTopic_s);
@@ -164,6 +175,19 @@ class KalmanPosNode : public rclcpp::Node
                                                     iVehicleParameters_s,
                                                     iROSParamKinematicModelMaxSpeed_d,
                                                     iOriEstimationEnabled_b);
+
+            RCLCPP_INFO_ONCE(this->get_logger(), "Set EKF Q/R Diagonals");
+            for (const std::string &lName_s : cCombinedVehicleModel::ekfMatrixNames()) {
+                const rclcpp::Parameter lParam = this->get_parameter("ekf_" + lName_s);
+                std::vector<double> lDiag_v;
+                std::string lError_s;
+                if (!ekfDiagonalFromParameter(lParam, &lDiag_v, &lError_s) ||
+                    !iPositionEstimation_cl.setEKFMatrixDiagonal(lName_s, lDiag_v, &lError_s)) {
+                    RCLCPP_FATAL_STREAM(this->get_logger(), "Invalid parameter: " << lError_s);
+                    throw std::invalid_argument(lError_s);
+                }
+                RCLCPP_INFO_STREAM(this->get_logger(), "\t" << lParam.get_name() << ": " << lParam.value_to_string());
+            }
 
             RCLCPP_INFO_ONCE(this->get_logger(), "Set Timer and Timer Callback");
             double iROSParamLoopRateHz_dbl = static_cast<double>(iROSParamLoopRateHz_i32);
@@ -598,6 +622,25 @@ class KalmanPosNode : public rclcpp::Node
             iROSPubAccuracyMarker_cl->publish( lROSEstAccuracyMarker_msg );
         }
 
+        // ekf_<name> parameter -> diagonal, checked against cCombinedVehicleModel::checkEKFMatrixDiagonal()
+        static bool ekfDiagonalFromParameter(const rclcpp::Parameter &pParam, std::vector<double> *pOutDiag_v, std::string *pError_s)
+        {
+            if (pParam.get_type() == rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY) {
+                *pOutDiag_v = pParam.as_double_array();
+            } else if (pParam.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER_ARRAY) {
+                const std::vector<int64_t> lValues_v = pParam.as_integer_array();
+                pOutDiag_v->assign(lValues_v.begin(), lValues_v.end());
+            } else {
+                *pError_s = pParam.get_name() + " must be a list of numbers";
+                return false;
+            }
+            if (!cCombinedVehicleModel::checkEKFMatrixDiagonal(pParam.get_name().substr(4), *pOutDiag_v, pError_s)) {
+                *pError_s = "ekf_" + *pError_s;  // report the parameter name
+                return false;
+            }
+            return true;
+        }
+
         rcl_interfaces::msg::SetParametersResult parametersCallback(const std::vector<rclcpp::Parameter> &parameters)
         {
             rcl_interfaces::msg::SetParametersResult result;
@@ -616,6 +659,15 @@ class KalmanPosNode : public rclcpp::Node
                     result.successful = false;
                     result.reason = "vehicle_param_swr must not be zero";
                     return result;
+                }
+                if (param.get_name().rfind("ekf_", 0) == 0) {
+                    std::vector<double> lDiag_v;
+                    std::string lError_s;
+                    if (!ekfDiagonalFromParameter(param, &lDiag_v, &lError_s)) {
+                        result.successful = false;
+                        result.reason = lError_s;
+                        return result;
+                    }
                 }
             }
 
@@ -785,6 +837,14 @@ class KalmanPosNode : public rclcpp::Node
                 if (param.get_name() == "vehicle_param_swr")
                 {
                     iROSParamVehicleParamSWR_d = param.as_double();
+                }
+                if (param.get_name().rfind("ekf_", 0) == 0)
+                {
+                    // validated above; takes effect from the next iteration
+                    std::vector<double> lDiag_v;
+                    std::string lError_s;
+                    ekfDiagonalFromParameter(param, &lDiag_v, &lError_s);
+                    iPositionEstimation_cl.setEKFMatrixDiagonal(param.get_name().substr(4), lDiag_v, &lError_s);
                 }
             }
 

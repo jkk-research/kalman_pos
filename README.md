@@ -171,7 +171,7 @@ ros2 launch kalman_pos kalman_pos_node.launch.py
   - type: `bool` 
   - default value: `true`
   - description: true if the time difference is calculated between each step, false if fix value is used (1/lROSLoopRate_cl_hz).
-- `do_not_wait_for_gnss_msgs` 
+- `do_not_wait_for_pos_msgs` 
   - type: `bool` 
   - default value: `true`
   - description: `true` if the algrithm in not waiting for the first positon message (use this for the algorithms without GNSS position and orientation estimation).
@@ -215,7 +215,7 @@ ros2 launch kalman_pos kalman_pos_node.launch.py
   - type: `double` 
   - default value: `0.324`
   - description: CoG distance from the front axle [m]
-- `vehicle_param_l1`
+- `vehicle_param_l2`
   - type: `double` 
   - default value: `0.976`
   - description: CoG distance from the rear axle [m]
@@ -223,6 +223,10 @@ ros2 launch kalman_pos kalman_pos_node.launch.py
   - type: `double` 
   - default value: `1.0`
   - description: Steering wheel ratio
+- `ekf_q_dyn_gnss`, `ekf_r_dyn_gnss`, `ekf_q_dyn_no_gnss`, `ekf_r_dyn_no_gnss`, `ekf_q_kin_gnss`, `ekf_r_kin_gnss`, `ekf_q_kin_no_gnss`, `ekf_r_kin_no_gnss`
+  - type: `double[]` (integer lists are accepted too)
+  - default value: the diagonals built into `cCombinedVehicleModel::initEKFMatrices()` (`ros2 param get` shows them)
+  - description: diagonal of the Q / R matrix of the EKFs, per vehicle: `dyn` / `kin` = dynamic / kinematic model, `gnss` / `no_gnss` = with / without GNSS position. Entries: `q_dyn_*`: beta, yaw_rate, yaw, x, y; `r_dyn_gnss`: yaw_rate, yaw, lat_acc; `r_dyn_no_gnss`: yaw_rate, yaw (model), lat_acc; `q_kin_*`: v_long, v_lat, x, y, yaw; `r_kin_gnss`, `r_kin_no_gnss`: v_long, v_lat, yaw_rate. The GNSS position entries of R are not parameters: they come from the `NavSatFix` covariance (or `gnss_default_covariance`). Wrong length or non-positive R values are rejected. Changes at runtime take effect from the next iteration. The SLAM filters (`slam_available`) keep their built-in matrices.
 
 ## Rosbag
 
@@ -245,6 +249,73 @@ This example bag (mcap) file can be used with:
 ``` powershell
 ros2 launch kalman_pos kalman_pos_nissan1.launch.py
 ```
+
+## Pre-check a bag (`mcap_precheck.py`)
+
+Before running `kalman_pos_node` on a new vehicle or bag, `scripts/mcap_precheck.py` reads the MCAP and checks the inputs against the GNSS trajectory. It suggests:
+
+- the input topics (`imu_topic`, `gnss_pose_topic`, `gnss_covariance_topic`, `vehicle_status_topic`, `autonomous_mode_topic`),
+- `loop_rate_hz` and `msg_timeout` from the measured rates and gaps,
+- `invert_yaw_rate` (IMU yaw rate vs the GNSS course rate),
+- `legacy_twist` (is `twist.angular.z` the yaw rate or the steering angle) and `vehicle_param_swr` (steering signal / tire angle, from `yaw_rate = v * tan(delta) / L`),
+- `gnss_accuracy_limit` and `gnss_default_covariance` from the `NavSatFix` covariance.
+
+It also warns about problems the node has no parameter for: the IMU axes (the node uses `linear_acceleration.y` as longitudinal and `.x` as lateral, left positive; the report shows the axes found in the bag), speed in km/h, gyro bias and noise on standstill segments, GNSS jumps, missing `TwistStamped` vehicle status.
+
+Without a `TwistStamped` vehicle status, both scripts read speed and steering from `std_msgs/Float32|64` topics or from raw PACMod 3 reports (`pacmod3_msgs/VehicleSpeedRpt` `vehicle_speed`, `pacmod3_msgs/SystemRptFloat` `output` of the steering report), e.g. Lexus bags recorded without the `vehicle_status` converter. The node itself still needs the `TwistStamped`.
+
+``` bash
+ros2 run kalman_pos mcap_precheck.py nissan_zala_50_zeg_2_0.mcap -o precheck_params.yaml
+```
+
+Topics are auto-detected; override them with `--imu`, `--gnss-pose`, `--gnss-fix`, `--twist`, `--speed`, `--steering`. Give the vehicle's `l1 + l2` with `--wheelbase` (default `2.7`) for the steering ratio. `--plot report.png` draws yaw rate, speed and steering (needs `matplotlib`). The YAML is a ROS 2 parameter file for `kalman_pos_node`, each value with its evidence as a comment; treat the values as starting points.
+
+## Offline Q/R tuning (`ekf_tuner.py`)
+
+The EKF noise matrices (Q, R) are set per vehicle with the `ekf_*` parameters; their defaults are in `src/CombinedVehicleModel.cpp`. `scripts/ekf_tuner.py` tunes their diagonals on recorded bags, without running ROS:
+
+1. It contains a Python port of the four filters the node switches between (dynamic / kinematic model, with / without GNSS position), sampled like the node's timer (`loop_rate_hz`, latest message of each topic).
+2. It cuts the GNSS at many points of each bag (default: a 10 s outage every 5 s, after 20 s of warm-up) and measures how far the dead-reckoned position drifts from the GNSS track. This is the GNSS-loss case of the paper.
+3. It searches the Q/R diagonals (log scale, ±3 decades) that minimize the mean drift plus the tracking error while GNSS is available, and reports the result on held-out bags.
+
+Extreme settings (tiny Q next to huge R) can make the filter chaotic: the drift numbers look good, but 1e-12 noise on the inputs moves the track by meters, and the C++ code would not reproduce them. Every candidate is therefore also run with such noise and an outage, and is penalized above 10 cm of divergence (`--robust-tol`); the reports show this `sensitivity`.
+
+By default it tunes the dynamic filters (they run above `kinematic_model_max_speed`, i.e. whenever the car drives) and, for bags without `NavSatFix`, `gnss_default_covariance`; `--tune-kin` adds the kinematic ones.
+
+``` bash
+ros2 run kalman_pos ekf_tuner.py zeg_1.mcap zeg_2.mcap sagod.mcap --test zeg_3.mcap \
+  --launch ~/ros2_ws/src/kalman_pos/launch/kalman_pos_nissan1.launch.py \
+  --params precheck_params.yaml -o tuned_qr.yaml --params-out tuned_qr_params.yaml \
+  --plot tuned_qr.png --verify
+```
+
+Node parameters come from `--launch` and `--params` (e.g. the `mcap_precheck.py` output), in this order; `--set key=value` overrides them. The baseline Q/R is what the node would use: the `initEKFMatrices()` defaults (read from `src/CombinedVehicleModel.cpp` in the source tree next to the script, or `--matrices-from FILE`; otherwise a copy embedded in the script), overridden by the `ekf_*` parameters of the launch file / parameter YAML. The tuned matrices are printed as `ekf_*` lines for the vehicle's launch file, `--params-out` writes them (and a tuned `gnss_default_covariance`) as a ROS 2 parameter YAML, and `-o` writes them with the metrics. The defaults in `initEKFMatrices()` stay as they are: per-vehicle values go to the launch file. `--eval-only` only evaluates the current matrices. `--imu-axes LON,LAT` (e.g. `x,y`, as `mcap_precheck.py` suggests) feeds other acceleration axes to the filter: it shows what transforming the IMU to the node's frame would change.
+
+`--verify` replays one bag, with a GNSS outage in its middle third, through `ekf_replay`: a small tool built with the package that calls the compiled `cCombinedVehicleModel`. It checks that the Python port gives the same trajectory as the C++ code, for both the baseline and the tuned matrices. `numba` makes the port fast (one evaluation of a 3 min bag takes ~50 ms); without it the script still runs, ~100x slower.
+
+Not covered by the port: SLAM position (`slam_available`), `use_raw_model`, the orientation estimation (`orientation_est_enabled`), and resets on autonomous mode changes.
+
+The port reproduces the C++ code as it is, including its quirks. The GNSS yaw measurement is wrapped to ±π around the predicted yaw in the dynamic filters; before that fix the innovation was off by 2π after the car had turned around and pulled the heading the wrong way. `--legacy-yaw` evaluates or tunes the old, unwrapped behaviour (then `--verify` is skipped, since the compiled code differs).
+
+The `ekf_*` values in `kalman_pos_nissan1.launch.py` were tuned this way on the `jkkds02` Nissan bags (train: `zala_50_sagod`, `zala_50_zeg_1/2/4`, `zala_90_country_road_1`; test: `zala_50_zeg_3`, `zala_90_country_road_2`, `zala_90_mixed`), with `kalman_pos_nissan1.launch.py`, `invert_yaw_rate:=True`, `vehicle_param_swr:=69.88` and `gnss_default_covariance:=0.93` (these bags have no `NavSatFix`, and the launch file's 15 is above `gnss_accuracy_limit`, so GNSS would be ignored). Position error at the end of a simulated 10 s GNSS outage, test bags (median / p90):
+
+| Matrices | Yaw wrapped | 10 s outage, median / p90 | Tracking RMSE with GNSS |
+| --- | --- | --- | --- |
+| defaults | no | 12.8 m / 44.3 m | 0.93 m |
+| defaults | yes | 11.5 m / 16.0 m | 0.90 m |
+| tuned | yes | 2.2 m / 7.8 m | 0.85 m |
+
+The values are tuned for that vehicle and sensor set: on a Lexus bag the Nissan-tuned matrices drift more than the defaults, so tune each vehicle on its own bags.
+
+The `ekf_*` values in `kalman_pos_nova1lexus.launch.py` were tuned on `localization_test_2026-11-09_15-56` (PACMod speed and steering, nova IMU, as the launch file is configured) and checked on `smartcity01_lexus3_2025-02-25_12-23` (10 s outage, median / p90):
+
+| Matrices | `localization_test` (train) | `smartcity01` (test) |
+| --- | --- | --- |
+| defaults, yaw not wrapped | – | 3.4 m / 45.5 m |
+| defaults | 1.7 m / 3.1 m | 2.8 m / 4.0 m |
+| tuned | 0.8 m / 1.3 m | 2.3 m / 3.1 m |
+
+`mcap_precheck.py` found on both Lexus bags: the IMU forward axis is ±x, not +y as the node assumes (the tuner ignores the lateral acceleration with these settings; simulating the right axes with `--imu-axes` did not reduce the drift), and the steering ratio is ~16.8 instead of the launch file's 14.8.
 
 # Cite & paper
 

@@ -50,6 +50,9 @@ void cPositionEstimation::initEstimation(bool pDynamicTimeCalcEnabled_b, int pLo
 
     iCombinedVehicleModel_cl = cCombinedVehicleModel(lVehicleParameters_s);
     iCombinedVehicleModel_cl.initVehicleParameters(pVehicleParameters_s);
+    for (const auto &lDiag : iEKFDiagonals_m) {
+        iCombinedVehicleModel_cl.setEKFMatrixDiagonal(lDiag.first, lDiag.second);
+    }
     iCombinedVehicleModel_cl.initEKFMatrices();
 
     iKinSpeedLimit_d = pKinematicModelMaxSpeed_f;
@@ -75,6 +78,14 @@ void cPositionEstimation::setLoopRateHz(int pLoopRateHz_i32) {
 void cPositionEstimation::setKinematicModelMaxSpeed(double pKinematicModelMaxSpeed_d) {
     iKinSpeedLimit_d = pKinematicModelMaxSpeed_d;
     iDefaultKinSpeedLimit_d = pKinematicModelMaxSpeed_d;
+}
+
+bool cPositionEstimation::setEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v, std::string *pError_s) {
+    if (!iCombinedVehicleModel_cl.setEKFMatrixDiagonal(pName_s, pDiag_v, pError_s)) {
+        return false;
+    }
+    iEKFDiagonals_m[pName_s] = pDiag_v;
+    return true;
 }
 
 void cPositionEstimation::setOriEstimationEnabled(bool pOriEstimationEnabled_b) {

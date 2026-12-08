@@ -20,6 +20,8 @@ devel_isolated/
 *.cfgc
 /cfg/cpp/
 /cfg/*.py
+/scripts/__pycache__/
+
 
 # Ignore generated docs
 *.dox

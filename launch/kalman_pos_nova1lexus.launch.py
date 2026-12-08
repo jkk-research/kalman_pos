@@ -43,6 +43,12 @@ def generate_launch_description():
                 {"vehicle_param_l2": 1.589},
                 {"vehicle_param_swr": 14.8},
                 {"autonomous_mode_topic": "myrio_state"},
+                # EKF Q/R diagonals (dynamic model, with / without GNSS position): tuned with scripts/ekf_tuner.py
+                # on localization_test_2026-11-09_15-56 (nova IMU as above), checked on smartcity01_lexus3_2025-02-25
+                {"ekf_q_dyn_gnss": [0.555853, 4.77485, 0.00206534, 1.76035, 1.76035]}, # beta, yaw_rate, yaw, x, y
+                {"ekf_r_dyn_gnss": [0.27404, 1729.14, 1530.25]}, # yaw_rate, yaw, lat_acc
+                {"ekf_q_dyn_no_gnss": [1.46444e-05, 0.00509957, 0.000230784, 2.002, 1.906]}, # beta, yaw_rate, yaw, x, y
+                {"ekf_r_dyn_no_gnss": [0.00113946, 0.49659, 4.2466]}, # yaw_rate, yaw (model), lat_acc
             ]
         ),
         # Node(

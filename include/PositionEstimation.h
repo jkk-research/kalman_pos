@@ -2,6 +2,10 @@
 #ifndef POSITION_ESTIMATION
 #define POSITION_ESTIMATION
 
+#include <map>
+#include <string>
+#include <vector>
+
 #include "CombinedVehicleModel.h"
 #include "OrientationEstimation.h"
 
@@ -28,6 +32,7 @@ class cPositionEstimation {
         double iTravDistanceOdom_d = 0;
         double iTravDistanceEstPos_d = 0;
         int iAccuracyScaleFactor_d = 10;
+        std::map<std::string, std::vector<double>> iEKFDiagonals_m;  // kept across initEstimation()
         
     private:
         void cycleTimeCalculation(void);
@@ -44,6 +49,8 @@ class cPositionEstimation {
         void setLoopRateHz(int pLoopRateHz_i32);
         void setKinematicModelMaxSpeed(double pKinematicModelMaxSpeed_d);
         void setOriEstimationEnabled(bool pOriEstimationEnabled_b);
+        // Q/R diagonal of one EKF matrix, see cCombinedVehicleModel::setEKFMatrixDiagonal()
+        bool setEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v, std::string *pError_s = nullptr);
         void setMeasuredValuesVehicleState(double pSteeringAngle_d, double pVehicleSpeed_d);
         void setMeasuredValuesGNSS(double pPositionX_d, double pPositionY_d, double pPositionZ_d, double pYawAngle_d);
         void setMeasuredValuesSLAM(double pPositionX_d, double pPositionY_d, double pPositionZ_d, double pYawAngle_d);

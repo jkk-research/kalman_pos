@@ -187,8 +187,8 @@ void dyn_wEKFwExtPos1Pos2_Estimate(sModelStates &pOutModelStates_s, matrix<doubl
 	lxPre_v(4) = lPositionY_d;
 
 	ly_v(0) = lMeasYawRate_d;
-	ly_v(1) = lMeasYawAngle1_d;
-	ly_v(2) = lMeasYawAngle2_d;
+	ly_v(1) = lYawAngle_d + atan2(sin(lMeasYawAngle1_d - lYawAngle_d), cos(lMeasYawAngle1_d - lYawAngle_d));  // GNSS yaw wrapped to +-pi around the prediction
+	ly_v(2) = lYawAngle_d + atan2(sin(lMeasYawAngle2_d - lYawAngle_d), cos(lMeasYawAngle2_d - lYawAngle_d));  // GNSS yaw wrapped to +-pi around the prediction
 	ly_v(3) = lMeasLateralAcc_d;
 	ly_v(4) = lMeasPosition1X_d;
 	ly_v(5) = lMeasPosition1Y_d;

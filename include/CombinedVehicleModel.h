@@ -15,7 +15,10 @@
 #include "KinematicVehicleModel_wEKFwExtPos1Pos2.h"
 #include "KinematicVehicleModel_wEKFwoExtPos.h"
 
+#include <map>
 #include <sstream>
+#include <string>
+#include <vector>
 
 using namespace boost::numeric::ublas;
 
@@ -57,6 +60,10 @@ private:
     matrix<double>      iPrevPKin_wEKFwExtPos1Pos2_m;
     matrix<double>      iPrevPDyn_wEKFwoExtPos_m;
     matrix<double>      iPrevPKin_wEKFwoExtPos_m;
+    // Q/R diagonals set from outside (setEKFMatrixDiagonal), applied by every initEKFMatrices()
+    std::map<std::string, std::vector<double>> iEKFDiagonals_m;
+    matrix<double> *ekfMatrix(const std::string &pName_s);
+    void applyEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v);
 
 public:
     // Public Variables
@@ -92,5 +99,16 @@ public:
     void setRDyn_wEKFwExtPos1Pos2(matrix<double> pR_m);
     void setRKin_wEKFwoExtPos(matrix<double> pR_m);
     void setRDyn_wEKFwoExtPos(matrix<double> pR_m);
+
+    // Q/R diagonals that can be set from outside (kalman_pos_node: ROS parameters ekf_<name>).
+    // Names: q_dyn_gnss, r_dyn_gnss, q_dyn_no_gnss, r_dyn_no_gnss (dynamic model, with / without
+    // GNSS position) and the same with kin (kinematic model). The R parameters leave out the GNSS
+    // position entries: those come from the GNSS covariance (setPositionCovariance).
+    // A diagonal set here is applied at once and again by every initEKFMatrices().
+    static std::vector<std::string> ekfMatrixNames(void);
+    static std::string ekfMatrixEntries(const std::string &pName_s);
+    static bool checkEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v, std::string *pError_s);
+    bool setEKFMatrixDiagonal(const std::string &pName_s, const std::vector<double> &pDiag_v, std::string *pError_s = nullptr);
+    std::vector<double> getEKFMatrixDiagonal(const std::string &pName_s);
 };
 #endif
