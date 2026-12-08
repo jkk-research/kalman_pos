@@ -83,150 +83,45 @@ ros2 launch kalman_pos kalman_pos_node.launch.py
 ```
 
 ### Parameters
-- `gnss_pose_topic`
-  - type: `string`
-  - default value: `gps/duro/current_pose`
-  - description: the name of the GNSS position topic (subscriber, geometry_msgs::PoseStamped).
-- `slam_pose_topic`
-  - type: `string`
-  - default value: `gps/duro/current_pose`
-  - description: the name of the SLAM position topic (subscriber, geometry_msgs::PoseStamped).
-- `vehicle_status_topic`
-  - type: `string` 
-  - default value: `vehicle_status`
-  - description: the name of the vehicle status topic (subscriber, geometry_msgs::msg::TwistStamped).
-- `vehicle_steering_tire_angle_topic`
-  - type: `string`
-  - default value: `vehicle_steering_tire_angle`
-  - description: the name of the steered tire (road wheel) angle topic in rad (subscriber, std_msgs::msg::Float64). Used only if `legacy_twist` is `false`. (Not the steering wheel angle: `vehicle_param_swr` is not applied to it.)
-- `legacy_twist`
-  - type: `bool`
-  - default value: `true`
-  - description: if `true`, `twist.angular.z` of the vehicle status topic contains the steering wheel angle (old structure). If `false`, `twist.angular.z` contains the yaw rate and the steered tire angle is read from `vehicle_steering_tire_angle_topic`.
-- `gnss_covariance_topic`
-  - type: `string`
-  - default value: `gps/duro/fix`
-  - description: the name of the GNSS covariance topic (subscriber, sensor_msgs::msg::NavSatFix).
-- `slam_covariance_topic`
-  - type: `string`
-  - default value: `gps/duro/fix`
-  - description: the name of the SLAM covariance topic (subscriber, sensor_msgs::msg::NavSatFix)
-- `imu_topic` 
-  - type: `string` 
-  - default value: `imu/data`
-  - description: the name of the IMU data topic (subscriber, `sensor_msgs::Imu`).
-- `est_cog_topic` 
-  - type: `string` 
-  - default value: `estimated_pose_cog`
-  - description: the name of the estimated position topic (transformed into the CoG) (Publisher, `geometry_msgs::PoseStamped`).
-- `est_baselink_topic` 
-  - type: `string` 
-  - default value: estimated_pose_baselink
-  - description: the name of the estimated position topic (transformed into the baselink) (Publisher, geometry_msgs::PoseStamped).
-- `est_accuracy_topic` 
-  - type: `string` 
-  - default value: estimation_accuracy
-  - description: the name of the estimattion accuracy marker topic (Publisher, visualization_msgs::Marker).
-- `est_trav_distance_odom_topic` 
-  - type: `string` 
-  - default value: `distance`
-  - description: the name of the estimated traveled distance position topic (calculation is based on the odemetry) (`Publisher, std_msgs::Float32`).
-- `est_trav_distance_est_pos_topic` 
-  - type: `string` 
-  - default value: `estimated_trav_dist_est_pos`
-  - description: the name of the estimated traveled distance position topic (calculation is based on the estimated position) (Publisher, `std_msgs::Float32`).
-- `autonomous_mode_topic`
-  - type: `string`
-  - default value: `myrio_state`
-  - description: the name of the autonomous mode topic (subscriber, std_msgs::msg::Bool).
-- `loop_rate_hz` 
-  - type: `int` 
-  - default value: `60`
-  - description: the ROS loop rate of the node (in Hz).
-- `gnss_available` 
-  - type: `bool` 
-  - default value: `false`
-  - description: true if the GNSS position data available.
-- `slam_available` 
-  - type: `bool` 
-  - default value: `false`
-  - description: true if the SLAM position data available.
-- `gnss_accuracy_limit`
-  - type: `double` 
-  - default value: `10.0`
-  - description: if the covariance of GNSS position data is greater than this value, the GNSS position will be ignored.
-- `slam_accuracy_limit`
-  - type: `double` 
-  - default value: `10.0`
-  - description: if the covariance of SLAM position data is greater than this value, the GNSS position will be ignored.
-- `gnss_default_covariance`
-  - type: `double` 
-  - default value: `15.0`
-  - description: The default covariance value of GNSS position (used if the covariance topic is not available).
-- `slam_default_covariance`
-  - type: `double` 
-  - default value: `15.0`
-  - description: The default covariance value of SLAM position (used if the covariance topic is not available).
-- `dynamic_time_calc` 
-  - type: `bool` 
-  - default value: `true`
-  - description: true if the time difference is calculated between each step, false if fix value is used (1/lROSLoopRate_cl_hz).
-- `do_not_wait_for_pos_msgs` 
-  - type: `bool` 
-  - default value: `true`
-  - description: `true` if the algrithm in not waiting for the first positon message (use this for the algorithms without GNSS position and orientation estimation).
-- `kinematic_model_max_speed` 
-  - type: `double` 
-  - default value: `0.3`
-  - description: the speed where the algorithm switch to the dynamic model from the kinematic model.
-- `use_raw_model` 
-  - type: `bool` 
-  - default value: `false`
-  - description: If true than the Kalman-filter is disabled and only the raw model is used for calculation.
-- `orientation_est_enabled` 
-  - type: `bool` 
-  - default value: `false`
-  - description: Enable/Disable the initial orientataion estimation (based on GNSS or SLAM data).
-- `invert_yaw_rate` 
-  - type: `bool` 
-  - default value: `false`
-  - description: If true than the yaw rate data from the IMU is inverted.
-- `msg_timeout`
-  - type: `double` 
-  - default value: `2000`
-  - description: timeout for vehicle status and IMU message, if these messages does not arrive until timeout then the estimation will stop [ms]
-- `vehicle_param_c1`
-  - type: `double` 
-  - default value: `3000`
-  - description: front wheel cornering stiffness (for single track model) [N/rad]
-- `vehicle_param_c2`
-  - type: `double` 
-  - default value: `3000`
-  - description: rear wheel cornering stiffness (for single track model) [N/rad]
-- `vehicle_param_m`
-  - type: `double` 
-  - default value: `180`
-  - description: mass of the vehicle [kg]
-- `vehicle_param_jz`
-  - type: `double` 
-  - default value: `270`
-  - description: moment of inertia (z axle) [kg*m2]
-- `vehicle_param_l1`
-  - type: `double` 
-  - default value: `0.324`
-  - description: CoG distance from the front axle [m]
-- `vehicle_param_l2`
-  - type: `double` 
-  - default value: `0.976`
-  - description: CoG distance from the rear axle [m]
-- `vehicle_param_swr`
-  - type: `double` 
-  - default value: `1.0`
-  - description: Steering wheel ratio
-- `ekf_q_dyn_gnss`, `ekf_r_dyn_gnss`, `ekf_q_dyn_no_gnss`, `ekf_r_dyn_no_gnss`, `ekf_q_kin_gnss`, `ekf_r_kin_gnss`, `ekf_q_kin_no_gnss`, `ekf_r_kin_no_gnss`
-  - type: `double[]` (integer lists are accepted too)
-  - default value: the diagonals built into `cCombinedVehicleModel::initEKFMatrices()` (`ros2 param get` shows them)
-  - description: diagonal of the Q / R matrix of the EKFs, per vehicle: `dyn` / `kin` = dynamic / kinematic model, `gnss` / `no_gnss` = with / without GNSS position. Entries: `q_dyn_*`: beta, yaw_rate, yaw, x, y; `r_dyn_gnss`: yaw_rate, yaw, lat_acc; `r_dyn_no_gnss`: yaw_rate, yaw (model), lat_acc; `q_kin_*`: v_long, v_lat, x, y, yaw; `r_kin_gnss`, `r_kin_no_gnss`: v_long, v_lat, yaw_rate. The GNSS position entries of R are not parameters: they come from the `NavSatFix` covariance (or `gnss_default_covariance`). Wrong length or non-positive R values are rejected. Changes at runtime take effect from the next iteration. The SLAM filters (`slam_available`) keep their built-in matrices.
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `gnss_pose_topic` | `string` | `gps/duro/current_pose` | the name of the GNSS position topic (subscriber, geometry_msgs::PoseStamped). |
+| `slam_pose_topic` | `string` | `gps/duro/current_pose` | the name of the SLAM position topic (subscriber, geometry_msgs::PoseStamped). |
+| `vehicle_status_topic` | `string` | `vehicle_status` | the name of the vehicle status topic (subscriber, geometry_msgs::msg::TwistStamped). |
+| `vehicle_steering_tire_angle_topic` | `string` | `vehicle_steering_tire_angle` | the name of the steered tire (road wheel) angle topic in rad (subscriber, std_msgs::msg::Float64). Used only if `legacy_twist` is `false`. (Not the steering wheel angle: `vehicle_param_swr` is not applied to it.) |
+| `legacy_twist` | `bool` | `true` | if `true`, `twist.angular.z` of the vehicle status topic contains the steering wheel angle (old structure). If `false`, `twist.angular.z` contains the yaw rate and the steered tire angle is read from `vehicle_steering_tire_angle_topic`. |
+| `gnss_covariance_topic` | `string` | `gps/duro/fix` | the name of the GNSS covariance topic (subscriber, sensor_msgs::msg::NavSatFix). |
+| `slam_covariance_topic` | `string` | `gps/duro/fix` | the name of the SLAM covariance topic (subscriber, sensor_msgs::msg::NavSatFix) |
+| `imu_topic` | `string` | `imu/data` | the name of the IMU data topic (subscriber, `sensor_msgs::Imu`). |
+| `est_cog_topic` | `string` | `estimated_pose_cog` | the name of the estimated position topic (transformed into the CoG) (Publisher, `geometry_msgs::PoseStamped`). |
+| `est_baselink_topic` | `string` | estimated_pose_baselink | the name of the estimated position topic (transformed into the baselink) (Publisher, geometry_msgs::PoseStamped). |
+| `est_accuracy_topic` | `string` | estimation_accuracy | the name of the estimattion accuracy marker topic (Publisher, visualization_msgs::Marker). |
+| `est_trav_distance_odom_topic` | `string` | `distance` | the name of the estimated traveled distance position topic (calculation is based on the odemetry) (`Publisher, std_msgs::Float32`). |
+| `est_trav_distance_est_pos_topic` | `string` | `estimated_trav_dist_est_pos` | the name of the estimated traveled distance position topic (calculation is based on the estimated position) (Publisher, `std_msgs::Float32`). |
+| `autonomous_mode_topic` | `string` | `myrio_state` | the name of the autonomous mode topic (subscriber, std_msgs::msg::Bool). |
+| `loop_rate_hz` | `int` | `60` | the ROS loop rate of the node (in Hz). |
+| `gnss_available` | `bool` | `false` | true if the GNSS position data available. |
+| `slam_available` | `bool` | `false` | true if the SLAM position data available. |
+| `gnss_accuracy_limit` | `double` | `10.0` | if the covariance of GNSS position data is greater than this value, the GNSS position will be ignored. |
+| `slam_accuracy_limit` | `double` | `10.0` | if the covariance of SLAM position data is greater than this value, the GNSS position will be ignored. |
+| `gnss_default_covariance` | `double` | `15.0` | The default covariance value of GNSS position (used if the covariance topic is not available). |
+| `slam_default_covariance` | `double` | `15.0` | The default covariance value of SLAM position (used if the covariance topic is not available). |
+| `dynamic_time_calc` | `bool` | `true` | true if the time difference is calculated between each step, false if fix value is used (1/lROSLoopRate_cl_hz). |
+| `do_not_wait_for_pos_msgs` | `bool` | `true` | `true` if the algrithm in not waiting for the first positon message (use this for the algorithms without GNSS position and orientation estimation). |
+| `kinematic_model_max_speed` | `double` | `0.3` | the speed where the algorithm switch to the dynamic model from the kinematic model. |
+| `use_raw_model` | `bool` | `false` | If true than the Kalman-filter is disabled and only the raw model is used for calculation. |
+| `orientation_est_enabled` | `bool` | `false` | Enable/Disable the initial orientataion estimation (based on GNSS or SLAM data). |
+| `invert_yaw_rate` | `bool` | `false` | If true than the yaw rate data from the IMU is inverted. |
+| `msg_timeout` | `double` | `2000` | timeout for vehicle status and IMU message, if these messages does not arrive until timeout then the estimation will stop [ms] |
+| `vehicle_param_c1` | `double` | `3000` | front wheel cornering stiffness (for single track model) [N/rad] |
+| `vehicle_param_c2` | `double` | `3000` | rear wheel cornering stiffness (for single track model) [N/rad] |
+| `vehicle_param_m` | `double` | `180` | mass of the vehicle [kg] |
+| `vehicle_param_jz` | `double` | `270` | moment of inertia (z axle) [kg*m2] |
+| `vehicle_param_l1` | `double` | `0.324` | CoG distance from the front axle [m] |
+| `vehicle_param_l2` | `double` | `0.976` | CoG distance from the rear axle [m] |
+| `vehicle_param_swr` | `double` | `1.0` | Steering wheel ratio |
+| `ekf_q_dyn_gnss`, `ekf_r_dyn_gnss`, `ekf_q_dyn_no_gnss`, `ekf_r_dyn_no_gnss`, `ekf_q_kin_gnss`, `ekf_r_kin_gnss`, `ekf_q_kin_no_gnss`, `ekf_r_kin_no_gnss` | `double[]` (integer lists are accepted too) | the diagonals built into `cCombinedVehicleModel::initEKFMatrices()` (`ros2 param get` shows them) | diagonal of the Q / R matrix of the EKFs, per vehicle: `dyn` / `kin` = dynamic / kinematic model, `gnss` / `no_gnss` = with / without GNSS position. Entries: `q_dyn_*`: beta, yaw_rate, yaw, x, y; `r_dyn_gnss`: yaw_rate, yaw, lat_acc; `r_dyn_no_gnss`: yaw_rate, yaw (model), lat_acc; `q_kin_*`: v_long, v_lat, x, y, yaw; `r_kin_gnss`, `r_kin_no_gnss`: v_long, v_lat, yaw_rate. The GNSS position entries of R are not parameters: they come from the `NavSatFix` covariance (or `gnss_default_covariance`). Wrong length or non-positive R values are rejected. Changes at runtime take effect from the next iteration. The SLAM filters (`slam_available`) keep their built-in matrices. |
 
 ## Rosbag
 
